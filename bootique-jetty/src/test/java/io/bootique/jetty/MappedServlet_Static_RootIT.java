@@ -60,12 +60,12 @@ public class MappedServlet_Static_RootIT {
     }
 
     @Test
-    public void staticResourceBase_FilePath() {
+    public void contextBaseResource_FilePath() {
 
         testFactory.app("-s")
                 .module(b -> {
                     JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/").build());
-                    BQCoreModule.extend(b).setProperty("bq.jetty.staticResourceBase",
+                    BQCoreModule.extend(b).setProperty("bq.jetty.baseResource",
                             "src/test/resources/io/bootique/jetty/StaticResourcesIT_docroot/");
                 })
                 .createRuntime()
@@ -85,7 +85,7 @@ public class MappedServlet_Static_RootIT {
         testFactory.app("-s")
                 .module(b -> {
                     JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/").name("x").build());
-                    BQCoreModule.extend(b).setProperty("bq.jetty.servlets.x.params.resourceBase",
+                    BQCoreModule.extend(b).setProperty("bq.jetty.servlets.x.params.baseResource",
                             "src/test/resources/io/bootique/jetty/StaticResourcesIT_docroot/");
                 })
                 .run();
@@ -103,9 +103,9 @@ public class MappedServlet_Static_RootIT {
                 .module(b -> {
                     JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/")
                             .name("x")
-                            .resourceBase("classpath:io/bootique/jetty/StaticResourcesIT_docroot/").build());
+                            .baseResource("classpath:io/bootique/jetty/StaticResourcesIT_docroot/").build());
                     BQCoreModule.extend(b).setProperty(
-                            "bq.jetty.servlets.x.params.resourceBase",
+                            "bq.jetty.servlets.x.params.baseResource",
                             "src/test/resources/io/bootique/jetty/StaticResourcesIT_altdocroot/");
                 })
                 .run();
@@ -122,7 +122,7 @@ public class MappedServlet_Static_RootIT {
         testFactory.app("-s")
                 .module(b -> {
                     JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/").build());
-                    BQCoreModule.extend(b).setProperty("bq.jetty.staticResourceBase",
+                    BQCoreModule.extend(b).setProperty("bq.jetty.baseResource",
                             "./src/test/resources/io/bootique/jetty/StaticResourcesIT_docroot/");
                 })
                 .run();
@@ -144,7 +144,7 @@ public class MappedServlet_Static_RootIT {
         testFactory.app("-s")
                 .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                         .ofStatic("/")
-                        .resourceBase(baseUrl)
+                        .baseResource(baseUrl)
                         .build()))
                 .createRuntime()
                 .run();
@@ -162,7 +162,7 @@ public class MappedServlet_Static_RootIT {
         testFactory.app("-s")
                 .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                         .ofStatic("/")
-                        .resourceBase("classpath:io/bootique/jetty/StaticResourcesIT_docroot")
+                        .baseResource("classpath:io/bootique/jetty/StaticResourcesIT_docroot")
                         .build()))
                 .run();
 
@@ -179,7 +179,7 @@ public class MappedServlet_Static_RootIT {
         testFactory.app("-s")
                 .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                         .ofStatic("/")
-                        .resourceBase("src/test/resources/io/bootique/jetty/StaticResourcesIT_docroot/")
+                        .baseResource("src/test/resources/io/bootique/jetty/StaticResourcesIT_docroot/")
                         .build()))
                 .run();
 
@@ -196,7 +196,7 @@ public class MappedServlet_Static_RootIT {
         testFactory.app("-s")
                 .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                         .ofStatic("/")
-                        .resourceBase("classpath:io/bootique/jetty/StaticResourcesIT_docroot/")
+                        .baseResource("classpath:io/bootique/jetty/StaticResourcesIT_docroot/")
                         .build()))
                 .run();
 

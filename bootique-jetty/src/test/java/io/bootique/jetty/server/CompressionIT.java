@@ -224,7 +224,7 @@ public class CompressionIT {
         public void configure(Binder binder) {
             BQCoreModule
                     .extend(binder)
-                    .setProperty("bq.jetty.staticResourceBase", "classpath:io/bootique/jetty/CompressionIT_docroot");
+                    .setProperty("bq.jetty.baseResource", "classpath:io/bootique/jetty/CompressionIT_docroot");
 
             JettyModule
                     .extend(binder)

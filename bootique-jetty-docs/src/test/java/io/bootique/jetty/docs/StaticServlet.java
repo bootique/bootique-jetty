@@ -31,7 +31,7 @@ public class StaticServlet implements BQModule {
     public void configure(Binder binder) {
         MappedServlet<?> s = MappedServlet
                 .ofStatic("/") // <1>
-                .resourceBase("classpath:docroot") // <2>
+                .baseResource("classpath:docroot") // <2>
                 .name("docroot") // <3>
                 .build();
 

@@ -42,7 +42,7 @@ public class MappedServlet_Static_ContentTypeIT {
             .autoLoadModules()
             .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                     .ofStatic("/")
-                    .resourceBase("classpath:io/bootique/jetty/DefaultServlet_ContentTypeIT_docroot/")
+                    .baseResource("classpath:io/bootique/jetty/DefaultServlet_ContentTypeIT_docroot/")
                     .build()))
             .createRuntime();
 

@@ -1,3 +1,7 @@
+## 4.0-M8
+
+* #144 Use of deprecated resourceBase
+
 ## 4.0-M7
 
 * #142 Upgrade Jetty to 12.1.14

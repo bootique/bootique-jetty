@@ -101,7 +101,7 @@ include::../../../test/java/io/bootique/jetty/docs/StaticServlet.java[tags=stati
 <3> An optional name that would allow to set servlet parameters as shown below
 
 You can publish as many locations as needed. If a location is not known at compile time, it can alternatively
-be defined in the app configuration with `resourceBase` servlet parameter:
+be defined in the app configuration with `baseResource` servlet parameter:
 
 [source,yaml]
 ----
@@ -111,7 +111,7 @@ jetty:
       params:
         # This follows Bootique resource URL format
         # and can be a "classpath:" URL or a filesystem path
-        resourceBase: "classpath:com/example/docroot"
+        baseResource: "classpath:com/example/docroot"
 ----
 
 Another potentially relevant (and rather confusing) setting is `pathInfoOnly`. It controls URL-to-file resolving
@@ -142,10 +142,10 @@ Some of them, such as `relativeResourceBase`, require the app-wide resource base
 [source,yaml]
 ----
 jetty:
-  staticResourceBase: "classpath:com/example/docroot"
+  baseResource: "classpath:com/example/docroot"
 ----
 
-NOTE: `staticResourceBase` is really redundant in most (all?) situations, so hopefully you will never need to use it.
+NOTE: `baseResource` is really redundant in most (all?) situations, so hopefully you will never need to use it.
 
 === ServletEnvironment
 

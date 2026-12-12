@@ -71,7 +71,7 @@ public class MappedServlet_Static_SymlinkPathIT {
                 // DefaultServlet behaves differently from MultiBaseStaticServlet, where the resource base symlinks are resolved before servlet creation
                 .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                         .ofStatic("/")
-                        .resourceBase(symlinkPath)
+                        .baseResource(symlinkPath)
                         .build()))
                 .createRuntime()
                 .run();
@@ -89,7 +89,7 @@ public class MappedServlet_Static_SymlinkPathIT {
         testFactory.app("-s")
                 // DefaultServlet behaves differently from MultiBaseStaticServlet, where the resource base symlinks are resolved before servlet creation
                 .module(b -> JettyModule.extend(b).addServlet(new DefaultServlet(), "a", "/a/*"))
-                .module(b -> BQCoreModule.extend(b).setProperty("bq.jetty.servlets.a.params.resourceBase", symlinkPath))
+                .module(b -> BQCoreModule.extend(b).setProperty("bq.jetty.servlets.a.params.baseResource", symlinkPath))
                 .module(b -> BQCoreModule.extend(b).setProperty("bq.jetty.servlets.a.params.pathInfoOnly", "true"))
                 .createRuntime()
                 .run();

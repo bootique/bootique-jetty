@@ -20,6 +20,7 @@ package io.bootique.jetty.servlet;
 
 import io.bootique.resource.FolderResourceFactory;
 import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,7 +33,10 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @since 2.0
@@ -41,7 +45,21 @@ public class MultiBaseStaticServlet extends HttpServlet {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MultiBaseStaticServlet.class);
 
-    private final FolderResourceFactory resourceBase;
+    static final String PATH_INFO_ONLY_PARAMETER = "pathInfoOnly";
+
+    /**
+     * The current Jetty name of the static folder parameter.
+     */
+    static final String BASE_RESOURCE_PARAMETER = "baseResource";
+
+    /**
+     * A deprecated Jetty name of the static folder parameter, still supported by Bootique as an alias of
+     * {@link #BASE_RESOURCE_PARAMETER}.
+     */
+    // TDOO: remove once Jetty removes it
+    static final String RESOURCE_BASE_PARAMETER = "resourceBase";
+
+    private final FolderResourceFactory baseResource;
     // capturing this as a String instead of boolean to allow Jetty apply its own string to boolean parsing
     private final String pathInfoOnly;
 
@@ -51,8 +69,8 @@ public class MultiBaseStaticServlet extends HttpServlet {
     /**
      * @since 3.0
      */
-    public MultiBaseStaticServlet(FolderResourceFactory resourceBase, String pathInfoOnly) {
-        this.resourceBase = resourceBase;
+    public MultiBaseStaticServlet(FolderResourceFactory baseResource, String pathInfoOnly) {
+        this.baseResource = baseResource;
         this.pathInfoOnly = pathInfoOnly;
     }
 
@@ -62,14 +80,10 @@ public class MultiBaseStaticServlet extends HttpServlet {
     public void init(ServletConfig config) throws ServletException {
         super.init(config);
 
-        this.delegates = createDelegates();
+        this.delegates = createDelegates(config);
         this.doGetProcessor = delegates.size() == 1
                 ? new DoGetOne(delegates.get(0))
                 : new DoGetMany(delegates.toArray(new StaticServlet[0]));
-
-        for (HttpServlet ds : delegates) {
-            ds.init(config);
-        }
     }
 
     @Override
@@ -99,49 +113,130 @@ public class MultiBaseStaticServlet extends HttpServlet {
         resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
-    protected List<StaticServlet> createDelegates() {
+    /**
+     * Creates and initializes delegate servlets, one per resolved base URL.
+     */
+    protected List<StaticServlet> createDelegates(ServletConfig config) throws ServletException {
 
         String pathInfoOnly = resolvePathInfoOnly();
-        Collection<URL> resourceBases = resolveResourceBases();
+        Collection<URL> baseResources = resolveBaseResources();
 
         // "classpath:" URLs can point to multiple locations. Map them to multiple delegated servlets
-        List<StaticServlet> delegates = new ArrayList<>(resourceBases.size());
-        for (URL baseUrl : resourceBases) {
-            delegates.add(new StaticServlet(baseUrl.toExternalForm(), pathInfoOnly));
+        List<StaticServlet> delegates = new ArrayList<>(baseResources.size());
+        for (URL baseUrl : baseResources) {
+            delegates.add(createDelegate(config, baseUrl.toExternalForm(), pathInfoOnly));
         }
 
         if (delegates.isEmpty()) {
-            return Collections.singletonList(new StaticServlet(null, pathInfoOnly));
+            return Collections.singletonList(createDelegate(config, null, pathInfoOnly));
         } else if (delegates.size() > 1) {
-            LOGGER.info("Found multiple base URLs for resource base '{}': {}", resourceBase, resourceBases);
+            LOGGER.info("Found multiple base URLs for resource base '{}': {}", baseResource, baseResources);
         }
 
         return delegates;
     }
 
-    protected Collection<URL> resolveResourceBases() {
-        FolderResourceFactory resourceBase = resolveResourceBase();
+    protected StaticServlet createDelegate(ServletConfig config, String baseResource, String pathInfoOnly) throws ServletException {
+
+        // copy the parent servlet parameters, replacing the user-provided resource base (under either name) with the
+        // one resolved by us, and passing it to Jetty under the non-deprecated "baseResource" name only
+        Map<String, String> params = new HashMap<>();
+        Enumeration<String> names = config.getInitParameterNames();
+        while (names.hasMoreElements()) {
+            String name = names.nextElement();
+            params.put(name, config.getInitParameter(name));
+        }
+
+        params.remove(RESOURCE_BASE_PARAMETER);
+        params.remove(BASE_RESOURCE_PARAMETER);
+        params.remove(PATH_INFO_ONLY_PARAMETER);
+
+        if (baseResource != null) {
+            params.put(BASE_RESOURCE_PARAMETER, baseResource);
+        }
+
+        if (pathInfoOnly != null) {
+            params.put(PATH_INFO_ONLY_PARAMETER, pathInfoOnly);
+        }
+
+        StaticServlet delegate = new StaticServlet();
+        delegate.init(new StaticServletConfig(config.getServletName(), config.getServletContext(), params));
+        return delegate;
+    }
+
+    protected Collection<URL> resolveBaseResources() {
+        FolderResourceFactory baseResource = resolveBaseResource();
         try {
-            return resourceBase != null ? resourceBase.getUrls() : Collections.emptyList();
+            return baseResource != null ? baseResource.getUrls() : Collections.emptyList();
         } catch (IllegalArgumentException e) {
 
             // log, but allow to start
             // TODO: why are we so lenient here, should we throw?
 
-            LOGGER.warn("Static servlet resource base folder '{}' does not exist", resourceBase.getResourceId());
+            LOGGER.warn("Static servlet resource base folder '{}' does not exist", baseResource.getResourceId());
             return Collections.emptyList();
         }
     }
 
-    protected FolderResourceFactory resolveResourceBase() {
-        // this.resourceBase is allowed to be null; also it can be overridden by the servlet parameter
-        String paramResourceBase = getInitParameter(StaticServlet.RESOURCE_BASE_PARAMETER);
-        return paramResourceBase != null ? new FolderResourceFactory(paramResourceBase) : this.resourceBase;
+    protected FolderResourceFactory resolveBaseResource() {
+        // this.baseResource is allowed to be null; also it can be overridden by the servlet parameter, either the
+        // current Jetty "baseResource" or the deprecated "resourceBase"
+        String paramBaseResource = getInitParameter(BASE_RESOURCE_PARAMETER);
+        String deprecatedParamBaseResource = getInitParameter(RESOURCE_BASE_PARAMETER);
+
+        if (deprecatedParamBaseResource != null) {
+            if (paramBaseResource == null) {
+                LOGGER.warn("Servlet '{}': deprecated '{}' parameter is used. Use '{}' instead",
+                        getServletName(), RESOURCE_BASE_PARAMETER, BASE_RESOURCE_PARAMETER);
+                paramBaseResource = deprecatedParamBaseResource;
+            } else {
+                LOGGER.warn("Servlet '{}': deprecated '{}' parameter is ignored, as '{}' is also set",
+                        getServletName(), RESOURCE_BASE_PARAMETER, BASE_RESOURCE_PARAMETER);
+            }
+        }
+
+        return paramBaseResource != null ? new FolderResourceFactory(paramBaseResource) : this.baseResource;
     }
 
     protected String resolvePathInfoOnly() {
-        String paramValue = getInitParameter(StaticServlet.PATH_INFO_ONLY_PARAMETER);
+        String paramValue = getInitParameter(PATH_INFO_ONLY_PARAMETER);
         return paramValue != null ? paramValue : this.pathInfoOnly;
+    }
+
+    /**
+     * A ServletConfig for a delegate StaticServlet.
+     */
+    static class StaticServletConfig implements ServletConfig {
+
+        private final String servletName;
+        private final ServletContext servletContext;
+        private final Map<String, String> params;
+
+        StaticServletConfig(String servletName, ServletContext servletContext, Map<String, String> params) {
+            this.servletName = servletName;
+            this.servletContext = servletContext;
+            this.params = params;
+        }
+
+        @Override
+        public String getServletName() {
+            return servletName;
+        }
+
+        @Override
+        public ServletContext getServletContext() {
+            return servletContext;
+        }
+
+        @Override
+        public String getInitParameter(String name) {
+            return params.get(name);
+        }
+
+        @Override
+        public Enumeration<String> getInitParameterNames() {
+            return Collections.enumeration(params.keySet());
+        }
     }
 
     @FunctionalInterface

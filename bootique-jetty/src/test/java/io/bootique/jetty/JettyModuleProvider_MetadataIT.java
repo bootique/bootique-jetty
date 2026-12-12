@@ -93,6 +93,7 @@ public class JettyModuleProvider_MetadataIT {
         });
 
         assertEquals("jetty" +
+                "[baseResource:io.bootique.resource.FolderResourceFactory]" +
                 "[compactPath:boolean]" +
                 "[compression:boolean]" +
                 "[list:connectors<io.bootique.jetty.connector.ConnectorFactory>]" +

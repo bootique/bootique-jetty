@@ -38,13 +38,13 @@ public class MappedServlet_StaticIT {
     final BQTestFactory testFactory = new BQTestFactory().autoLoadModules();
 
     @Test
-    public void commonResourceBase() {
+    public void commonBaseResource() {
 
         testFactory.app("-s")
                 .module(b -> {
                     MappedServlet<?> s = MappedServlet.ofStatic("/sub1/*", "/sub2/*").build();
                     JettyModule.extend(b).addMappedServlet(s);
-                    BQCoreModule.extend(b).setProperty("bq.jetty.staticResourceBase",
+                    BQCoreModule.extend(b).setProperty("bq.jetty.baseResource",
                             "src/test/resources/io/bootique/jetty/StaticResourcesIT_docroot_subfolders/");
                 })
                 .run();
@@ -74,11 +74,11 @@ public class MappedServlet_StaticIT {
         testFactory.app("-s")
                 .module(b -> JettyModule.extend(b).addMappedServlet(MappedServlet
                                 .ofStatic("/sub1/*")
-                                .resourceBase("classpath:io/bootique/jetty/StaticResourcesIT_docroot_subfolders/")
+                                .baseResource("classpath:io/bootique/jetty/StaticResourcesIT_docroot_subfolders/")
                                 .build())
                         .addMappedServlet(MappedServlet
                                 .ofStatic("/sub2/*")
-                                .resourceBase("classpath:io/bootique/jetty/StaticResourcesIT_docroot_subfolders/")
+                                .baseResource("classpath:io/bootique/jetty/StaticResourcesIT_docroot_subfolders/")
                                 .build()))
                 .run();
 
@@ -105,17 +105,17 @@ public class MappedServlet_StaticIT {
 
                     BQCoreModule.extend(b)
                             // shared resource base; some servlets use it implicitly, others override it
-                            .setProperty("bq.jetty.staticResourceBase",
+                            .setProperty("bq.jetty.baseResource",
                                     "src/test/resources/io/bootique/jetty/ResourcePathResolving/");
 
                     JettyModule.extend(b)
                             // s1: own resource base and "pathInfoOnly == false" (so servlet path is a part of the
                             // static folder path)
-                            .addMappedServlet(MappedServlet.ofStatic("/sub1/*").resourceBase("classpath:io/bootique/jetty/ResourcePathResolving/root1/").build())
+                            .addMappedServlet(MappedServlet.ofStatic("/sub1/*").baseResource("classpath:io/bootique/jetty/ResourcePathResolving/root1/").build())
 
                             // s2: own resource base and "pathInfoOnly == true" (so servlet path is excluded from the
                             // static folder path)
-                            .addMappedServlet(MappedServlet.ofStatic("/sub2/*").resourceBase("classpath:io/bootique/jetty/ResourcePathResolving/root2/").pathInfoOnly().build())
+                            .addMappedServlet(MappedServlet.ofStatic("/sub2/*").baseResource("classpath:io/bootique/jetty/ResourcePathResolving/root2/").pathInfoOnly().build())
 
                             // s3: shared resource base and  "pathInfoOnly == false"
                             .addMappedServlet(MappedServlet.ofStatic("/sub3/*").build())
@@ -154,25 +154,25 @@ public class MappedServlet_StaticIT {
                             .addMappedServlet(MappedServlet.ofStatic("/sub1/*").name("s1").pathInfoOnly().build())
 
                             // this resource base should be overridden by params resource base
-                            .addMappedServlet(MappedServlet.ofStatic("/sub2/*").name("s2").resourceBase("classpath:io/bootique/jetty/ResourcePathResolving/root1/").build())
+                            .addMappedServlet(MappedServlet.ofStatic("/sub2/*").name("s2").baseResource("classpath:io/bootique/jetty/ResourcePathResolving/root1/").build())
                             .addMappedServlet(MappedServlet.ofStatic("/sub3/*").name("s3").build())
                             .addMappedServlet(MappedServlet.ofStatic("/sub4/*").name("s4").build());
 
                     BQCoreModule.extend(b)
 
                             // shared resource base; some servlets use it implicitly, others override it
-                            .setProperty("bq.jetty.staticResourceBase",
+                            .setProperty("bq.jetty.baseResource",
                                     "src/test/resources/io/bootique/jetty/ResourcePathResolving/")
 
                             // s1: own resource base and "pathInfoOnly == false" (so servlet path is a part of the
                             // static folder path)
-                            .setProperty("bq.jetty.servlets.s1.params.resourceBase",
+                            .setProperty("bq.jetty.servlets.s1.params.baseResource",
                                     "src/test/resources/io/bootique/jetty/ResourcePathResolving/root1/")
                             .setProperty("bq.jetty.servlets.s1.params.pathInfoOnly", "false")
 
                             // s2: own resource base and "pathInfoOnly == true" (so servlet path is excluded from the
                             // static folder path)
-                            .setProperty("bq.jetty.servlets.s2.params.resourceBase",
+                            .setProperty("bq.jetty.servlets.s2.params.baseResource",
                                     "src/test/resources/io/bootique/jetty/ResourcePathResolving/root2/")
                             .setProperty("bq.jetty.servlets.s2.params.pathInfoOnly", "true")
 
@@ -205,7 +205,7 @@ public class MappedServlet_StaticIT {
     }
 
     @Test
-    public void resourceBaseClasspath_Missing() {
+    public void baseResource_Missing() {
 
         CommandOutcome run = testFactory.app("-s")
                 .module(b -> {
@@ -213,7 +213,7 @@ public class MappedServlet_StaticIT {
                             .addMappedServlet(MappedServlet.ofStatic("/sub1/*").name("s1").build());
 
                     BQCoreModule.extend(b)
-                            .setProperty("bq.jetty.servlets.s1.params.resourceBase",
+                            .setProperty("bq.jetty.servlets.s1.params.baseResource",
                                     "classpath:io/bootique/jetty/no_such_folder/");
                 })
                 .run();
@@ -222,16 +222,98 @@ public class MappedServlet_StaticIT {
     }
 
     @Test
-    public void resourceBaseClasspath() {
+    public void resourceBase_Deprecated() {
+
+        // deprecated "resourceBase" must still work (and will print a deprecation warning)
+        testFactory.app("-s")
+                .module(b -> {
+                    JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/sub1/*").name("s1").build());
+
+                    BQCoreModule.extend(b)
+                            .setProperty("bq.jetty.servlets.s1.params.resourceBase",
+                                    "classpath:io/bootique/jetty/ResourcePathResolving/root1/");
+                })
+                .run();
+
+        WebTarget base = ClientBuilder.newClient().target("http://localhost:8080");
+
+        Response r1 = base.path("/sub1/f.txt").request().get();
+        assertEquals(Response.Status.OK.getStatusCode(), r1.getStatus());
+        assertEquals("[/root1/sub1/f.txt]", r1.readEntity(String.class));
+    }
+
+    @Test
+    public void baseResource() {
 
         testFactory.app("-s")
                 .module(b -> {
                     JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/sub1/*").name("s1").build());
 
                     BQCoreModule.extend(b)
-                            // s1: own resource base specified as "classpath"
-                            .setProperty("bq.jetty.servlets.s1.params.resourceBase",
+                            .setProperty("bq.jetty.servlets.s1.params.baseResource",
                                     "classpath:io/bootique/jetty/ResourcePathResolving/root1/");
+                })
+                .run();
+
+        WebTarget base = ClientBuilder.newClient().target("http://localhost:8080");
+
+        Response r1 = base.path("/sub1/f.txt").request().get();
+        assertEquals(Response.Status.OK.getStatusCode(), r1.getStatus());
+        assertEquals("[/root1/sub1/f.txt]", r1.readEntity(String.class));
+    }
+
+    @Test
+    public void baseResource_OverridesResourceBase() {
+
+        testFactory.app("-s")
+                .module(b -> {
+                    JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/sub1/*").name("s1").build());
+
+                    BQCoreModule.extend(b)
+                            .setProperty("bq.jetty.servlets.s1.params.baseResource",
+                                    "classpath:io/bootique/jetty/ResourcePathResolving/root1/")
+                            .setProperty("bq.jetty.servlets.s1.params.resourceBase",
+                                    "classpath:io/bootique/jetty/ResourcePathResolving/root2/");
+                })
+                .run();
+
+        WebTarget base = ClientBuilder.newClient().target("http://localhost:8080");
+
+        Response r1 = base.path("/sub1/f.txt").request().get();
+        assertEquals(Response.Status.OK.getStatusCode(), r1.getStatus());
+        assertEquals("[/root1/sub1/f.txt]", r1.readEntity(String.class));
+    }
+
+    @Test
+    public void staticResourceBase_Deprecated() {
+
+        // deprecated "staticResourceBase" must still work (and will print a deprecation warning)
+        testFactory.app("-s")
+                .module(b -> {
+                    JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/sub1/*").build());
+                    BQCoreModule.extend(b).setProperty("bq.jetty.staticResourceBase",
+                            "src/test/resources/io/bootique/jetty/ResourcePathResolving/root1/");
+                })
+                .run();
+
+        WebTarget base = ClientBuilder.newClient().target("http://localhost:8080");
+
+        Response r1 = base.path("/sub1/f.txt").request().get();
+        assertEquals(Response.Status.OK.getStatusCode(), r1.getStatus());
+        assertEquals("[/root1/sub1/f.txt]", r1.readEntity(String.class));
+    }
+
+    @Test
+    public void contextBaseResource_OverridesStaticResourceBase() {
+
+        testFactory.app("-s")
+                .module(b -> {
+                    JettyModule.extend(b).addMappedServlet(MappedServlet.ofStatic("/sub1/*").build());
+                    BQCoreModule.extend(b)
+                            .setProperty("bq.jetty.baseResource",
+                                    "src/test/resources/io/bootique/jetty/ResourcePathResolving/root1/")
+                            .setProperty("bq.jetty.staticResourceBase",
+                                    "src/test/resources/io/bootique/jetty/ResourcePathResolving/root2/");
                 })
                 .run();
 

@@ -77,7 +77,7 @@ public class MappedServlet<T extends Servlet> extends MappedWebArtifact<T> {
     public static class StaticMappedServletBuilder {
 
         private final Set<String> urlPatterns;
-        private FolderResourceFactory resourceBase;
+        private FolderResourceFactory baseResource;
 
         // capturing this as a String instead of boolean to allow Jetty apply its own string to boolean parsing
         // later when our value is mixed with the servlet init params
@@ -99,17 +99,26 @@ public class MappedServlet<T extends Servlet> extends MappedWebArtifact<T> {
 
         /**
          * Sets an optional property that defines the "base" (or "docroot") of the static servlet. This is where the
-         * files are stored. If not set, either "bq.jetty.staticResourceBase" or "bq.jetty.servlets.[name].params.resourceBase"
-         * configuration properties must be defined. The latter property, if present, will override the value set here,
-         * thus allowing to redefine the folder.
+         * files are stored. If not set, either "bq.jetty.baseResource" or
+         * "bq.jetty.servlets.[name].params.baseResource" configuration properties must be defined. The latter
+         * property, if present, will override the value set here, thus allowing to redefine the folder.
          *
-         * @param resourceBase a path or URL of the folder where the static files are stored. Must be in a format
+         * @param baseResource a path or URL of the folder where the static files are stored. Must be in a format
          *                     compatible with Bootique {@link io.bootique.resource.ResourceFactory}. E.g. this may
          *                     be a filesystem path or a "classpath:" URL.
+         * @since 4.0
          */
-        public StaticMappedServletBuilder resourceBase(String resourceBase) {
-            this.resourceBase = resourceBase != null ? new FolderResourceFactory(resourceBase) : null;
+        public StaticMappedServletBuilder baseResource(String baseResource) {
+            this.baseResource = baseResource != null ? new FolderResourceFactory(baseResource) : null;
             return this;
+        }
+
+        /**
+         * @deprecated in favor of {@link #baseResource(String)}, following Jetty naming.
+         */
+        @Deprecated(since = "4.0", forRemoval = true)
+        public StaticMappedServletBuilder resourceBase(String resourceBase) {
+            return baseResource(resourceBase);
         }
 
         /**
@@ -122,7 +131,7 @@ public class MappedServlet<T extends Servlet> extends MappedWebArtifact<T> {
         }
 
         public MappedServlet<?> build() {
-            return new MappedServlet<>(new MultiBaseStaticServlet(resourceBase, pathInfoOnly), urlPatterns, name);
+            return new MappedServlet<>(new MultiBaseStaticServlet(baseResource, pathInfoOnly), urlPatterns, name);
         }
     }
 }

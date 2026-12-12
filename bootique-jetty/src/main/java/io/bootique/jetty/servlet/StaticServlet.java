@@ -26,40 +26,14 @@ import org.eclipse.jetty.ee10.servlet.ResourceServlet;
 import java.io.IOException;
 
 /**
+ * A Jetty {@link ResourceServlet} that serves files from a single folder. Created as a delegate of
+ * {@link MultiBaseStaticServlet}, which also provides its init parameters via a dedicated ServletConfig.
+ *
  * @since 2.0
  */
 public class StaticServlet extends ResourceServlet {
 
-    static final String PATH_INFO_ONLY_PARAMETER = "pathInfoOnly";
-
-    // TODO: "resourceBase" is deprecated in Jetty (though still supported as of 12.1), replaced with "baseResource"
-    //  We need to support "baseResource".
-    static final String RESOURCE_BASE_PARAMETER = "resourceBase";
-
-    private final String resourceBase;
-    // capturing this as a String instead of boolean to allow Jetty apply its own string to boolean parsing
-    private final String pathInfoOnly;
-
-    /**
-     * @since 3.0
-     */
-    public StaticServlet(String resourceBase, String pathInfoOnly) {
-        this.resourceBase = resourceBase;
-        this.pathInfoOnly = pathInfoOnly;
-    }
-
-    @Override
-    public String getInitParameter(String name) {
-
-        // special rules for Bootique-defined parameters
-        return switch (name) {
-            case PATH_INFO_ONLY_PARAMETER -> this.pathInfoOnly;
-            case RESOURCE_BASE_PARAMETER -> this.resourceBase;
-            default -> super.getInitParameter(name);
-        };
-    }
-
-    // making public, so we can call it from MultiBaseDefaultServlet
+    // making public, so we can call it from MultiBaseStaticServlet
     @Override
     public void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         super.doGet(request, response);

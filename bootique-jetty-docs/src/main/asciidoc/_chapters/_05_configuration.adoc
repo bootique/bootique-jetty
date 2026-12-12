@@ -43,6 +43,13 @@ It supports the following properties:
 |Default
 |Description
 
+|`baseResource`
+|none
+|This setting is used in conjunction with <<serving-static-files,"default" servlet>> that serves "static" resources. It
+defines a base location for static resources of the Jetty context. It can be a filesystem path, a URL or a special
+"`classpath:`" URL. The last option gives the ability to bundle resources in the app, not unlike a JavaEE .war file.
+For security reasons this property has to be set explicitly. There's no default.
+
 |`compression`
 |`true`
 |A boolean specifying whether gzip compression should be supported. When enabled (default), responses will be compressed if a client indicates it supports compression via `"Accept-Encoding: gzip"` header.
@@ -85,10 +92,7 @@ It supports the following properties:
 
 |`staticResourceBase`
 |none
-|This setting is used in conjunction with <<serving-static-files,"default" servlet>> that serves "static" resources. It
-defines a base location for static resources of the Jetty context. It can be a filesystem path, a URL or a special
-"`classpath:`" URL. The last option gives the ability to bundle resources in the app, not unlike a JavaEE .war file.
-For security reasons this property has to be set explicitly. There's no default.
+|*Deprecated* since 4.0, use `baseResource` instead.
 
 |`compactPath`
 |`false`
@@ -228,7 +232,7 @@ jetty:
         p4: v4
     default:
       params:
-        resourceBase: /var/www/html
+        baseResource: /var/www/html
 ----
 
 TODO

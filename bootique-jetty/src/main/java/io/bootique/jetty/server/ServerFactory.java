@@ -88,7 +88,7 @@ public class ServerFactory {
     protected Map<String, ServletFactory> servlets;
     protected boolean sessions;
     private Map<String, String> params;
-    private FolderResourceFactory staticResourceBase;
+    private FolderResourceFactory baseResource;
     private boolean compression;
     private boolean compactPath;
     private CrossOriginHandlerFactory cors;
@@ -217,8 +217,8 @@ public class ServerFactory {
             params.forEach(handler::setInitParameter);
         }
 
-        if (staticResourceBase != null) {
-            handler.setBaseResourceAsString(staticResourceBase.getUrl().toExternalForm());
+        if (baseResource != null) {
+            handler.setBaseResourceAsString(baseResource.getUrl().toExternalForm());
         }
 
         if (errorPages != null) {
@@ -558,9 +558,11 @@ public class ServerFactory {
 
     /**
      * @return a base location for resources of the Jetty context.
+     * @deprecated factory getters should not be publicly accessible
      */
+    @Deprecated(since = "4.0", forRemoval = true)
     public FolderResourceFactory getStaticResourceBase() {
-        return staticResourceBase;
+        return baseResource;
     }
 
     /**
@@ -572,18 +574,34 @@ public class ServerFactory {
      * <p>
      * For security reasons, this has to be set explicitly. There's no default.
      *
-     * @param staticResourceBase A base location for resources of the Jetty context, that can
+     * @param baseResource A base location for resources of the Jetty context, that can
      *                           be a file path or a URL, as well as a special URL starting
      *                           with "classpath:".
      * @see MappedServlet#ofStatic(String...)
+     * @since 4.0
      */
     @BQConfigProperty("Defines a base location for resources of the Jetty context. It can be a filesystem path, a URL " +
             "or a special \"classpath:\" URL (giving the ability to bundle resources in the app, not unlike a JavaEE " +
             ".war file). This setting only makes sense when some form of \"default\" servlet is in use, that will be " +
-            "responsible for serving static resources. See JettyModule.contributeStaticServlet(..) or " +
-            "JettyModule.contributeDefaultServlet(..). ")
+            "responsible for serving static resources. See MappedServlet.ofStatic(..).")
+    public void setBaseResource(FolderResourceFactory baseResource) {
+        this.baseResource = baseResource;
+    }
+
+    /**
+     * @deprecated in favor of {@link #setBaseResource(FolderResourceFactory)}, following Jetty naming.
+     */
+    @BQConfigProperty("** Deprecated. Use 'baseResource' instead")
+    @Deprecated(since = "4.0", forRemoval = true)
     public void setStaticResourceBase(FolderResourceFactory staticResourceBase) {
-        this.staticResourceBase = staticResourceBase;
+
+        // the new property takes precedence if both are set, regardless of the setter invocation order
+        if (this.baseResource == null) {
+            LOGGER.warn("** 'jetty.staticResourceBase' configuration property is deprecated. Use 'jetty.baseResource' instead");
+            this.baseResource = staticResourceBase;
+        } else {
+            LOGGER.warn("** 'jetty.staticResourceBase' configuration property is deprecated and is ignored, as 'jetty.baseResource' is also set");
+        }
     }
 
     /**
