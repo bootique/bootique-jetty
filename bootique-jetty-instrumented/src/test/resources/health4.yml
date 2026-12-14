@@ -1,0 +1,9 @@
+jetty:
+  maxRequestCount: 4
+  health:
+    poolUtilizationThresholds:
+      warning: 50%
+      critical: 75%
+    queuedRequestsThresholds:
+      warning: 2
+      critical: 3

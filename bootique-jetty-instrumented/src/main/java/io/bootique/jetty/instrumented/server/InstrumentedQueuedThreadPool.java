@@ -33,7 +33,6 @@ public class InstrumentedQueuedThreadPool extends QueuedThreadPool {
             .METRIC_NAMING
             .name("ThreadPool", "Size");
 
-    @Deprecated(forRemoval = true)
     private static final String queuedRequestsMetric = JettyInstrumentedModule
             .METRIC_NAMING
             .name("ThreadPool", "QueuedRequests");
@@ -124,9 +123,9 @@ public class InstrumentedQueuedThreadPool extends QueuedThreadPool {
     }
 
     /**
-     * @deprecated as we are no longer measuring the actual queued jobs
+     * Returns the name of the metric reporting the number of requests waiting for their turn to be processed. In the
+     * platform threads mode, the number is not measured, and the metric always reports zero.
      */
-    @Deprecated(since = "4.0.0", forRemoval = true)
     public static String queuedRequestsMetric() {
         return queuedRequestsMetric;
     }
@@ -141,14 +140,13 @@ public class InstrumentedQueuedThreadPool extends QueuedThreadPool {
         super.doStart();
         metricRegistry.register(sizeMetric(), (Gauge<Integer>) this::getThreads);
 
-        // this metric is deprecated and will always return zero until removed in the future
+        // in the platform threads mode, the queued requests are not measured, and the metric always returns zero
         metricRegistry.register(queuedRequestsMetric(), (Gauge<Integer>) this::getQueueSizeZero);
         metricRegistry.register(utilizationMetric(), (Gauge<Double>) this::getUtilizationRate);
     }
 
-    // Always return zero, as we are no longer measuring the actual queued jobs. "super.getQueueSize()" no longer
-    // matches the number of queued requests, and is often a larger number
-    @Deprecated(since = "4.0.0", forRemoval = true)
+    // Always return zero, as we are not measuring the actual queued requests. "super.getQueueSize()" does not
+    // match the number of queued requests, and is often a larger number
     private int getQueueSizeZero() {
         return 0;
     }

@@ -28,7 +28,7 @@ object. Example:
 ----
 jetty:
   context: "/myapp"
-  maxThreads: 100
+  maxRequestCount: 100
   params:
     a: a1
     b: b2
@@ -70,17 +70,35 @@ For security reasons this property has to be set explicitly. There's no default.
 |empty map
 |A map of servlet filter configurations by filter name. See `jetty.filters` below.
 
+|`maxRequestCount`
+|`200`
+|Maximum number of requests processed concurrently. Requests over the limit are suspended until the running ones
+complete. Only used in the virtual threads mode (the default). If not set, `maxThreads` is used in its place.
+
+|`maxSuspendedRequestCount`
+|`1024`
+|Maximum number of requests suspended while waiting for `maxRequestCount` requests to complete. Requests over this limit
+are rejected with status 503. Only used in the virtual threads mode (the default).
+
 |`maxThreads`
 |`200`
-|Maximum number of request processing threads in the pool.
+|*Deprecated* since 4.0. In the platform threads mode (`platformThreads: true`), the maximum number of request
+processing threads in the pool. In the virtual threads mode, used as `maxRequestCount` if that is not set.
 
 |`minThreads`
 |`4`
-|Initial number of request processing threads in the pool.
+|*Deprecated* since 4.0. In the platform threads mode (`platformThreads: true`), the initial number of request
+processing threads in the pool. Ignored in the virtual threads mode.
 
 |`params`
 |empty map
 |A map of arbitrary key/value parameters that are used as "init" parameters of the ServletContext.
+
+|`platformThreads`
+|`false`
+|*Deprecated* since 4.0. Whether requests are processed on platform threads instead of virtual threads. Setting it to
+`true` switches to the platform threads mode, where the thread pool is sized by `maxThreads` and `minThreads`, as in
+Bootique 3.x. This is a temporary fallback that will be removed in the future.
 
 |`servlets`
 |empty map

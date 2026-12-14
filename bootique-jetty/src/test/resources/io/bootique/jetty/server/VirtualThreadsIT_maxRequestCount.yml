@@ -1,0 +1,3 @@
+jetty:
+  maxThreads: 30
+  maxRequestCount: 7

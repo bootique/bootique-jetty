@@ -40,14 +40,42 @@ public class ThreadPoolMetricsIT {
     final BQTestFactory testFactory = new BQTestFactory().autoLoadModules();
 
     @Test
-    public void utilization_1() throws InterruptedException {
+    @Deprecated(forRemoval = true)
+    public void platform_utilization_1() throws InterruptedException {
 
         new ThreadPoolTester(testFactory)
                 .sendRequests(1)
                 .unblockAfterInProgressRequests(1)
-                .afterStartup(r -> checkUtilization(r, 0))
-                .afterRequestsFrozen(r -> checkUtilization(r, 1))
-                .run("classpath:threads20.yml");
+                .afterStartup(r -> checkPlatformUtilization(r, 0))
+                .afterRequestsFrozen(r -> checkPlatformUtilization(r, 1))
+                .run("classpath:platform-threads20.yml");
+    }
+
+    @Test
+    @Deprecated(forRemoval = true)
+    public void platform_utilization_3() throws InterruptedException {
+
+        new ThreadPoolTester(testFactory)
+                .sendRequests(3)
+                .unblockAfterInProgressRequests(3)
+                .afterStartup(r -> checkPlatformUtilization(r, 0))
+                .afterRequestsFrozen(r -> checkPlatformUtilization(r, 3))
+                .run("classpath:platform-threads20.yml");
+    }
+
+
+    @Test
+    @Deprecated(forRemoval = true)
+    public void platform_queuedRequests_4() throws InterruptedException {
+
+        new ThreadPoolTester(testFactory)
+                .sendRequests(7)
+                .unblockAfterInProgressRequests(3)
+                .afterStartup(r -> checkQueued(r, 0))
+
+                // queued requests are not measured in the platform threads mode, and 0 is returned regardless of state
+                .afterRequestsFrozen(r -> checkQueued(r, 0))
+                .run("classpath:platform-threads8.yml");
     }
 
     @Test
@@ -56,33 +84,56 @@ public class ThreadPoolMetricsIT {
         new ThreadPoolTester(testFactory)
                 .sendRequests(3)
                 .unblockAfterInProgressRequests(3)
-                .afterStartup(r -> checkUtilization(r, 0))
-                .afterRequestsFrozen(r -> checkUtilization(r, 3))
-                .run("classpath:threads20.yml");
+                .afterStartup(r -> checkUtilization(r, 0, 10))
+                .afterRequestsFrozen(r -> checkUtilization(r, 3, 10))
+                .run("classpath:requests10.yml");
     }
 
+    @Test
+    public void size_3() throws InterruptedException {
 
-    @Deprecated(forRemoval = true)
+        new ThreadPoolTester(testFactory)
+                .sendRequests(3)
+                .unblockAfterInProgressRequests(3)
+                .afterStartup(r -> checkSize(r, 0))
+                .afterRequestsFrozen(r -> checkSize(r, 3))
+                .run("classpath:requests10.yml");
+    }
+
     @Test
     public void queuedRequests_4() throws InterruptedException {
 
+        // 3 requests are processed, and the remaining 4 are suspended by the QoSHandler
         new ThreadPoolTester(testFactory)
                 .sendRequests(7)
                 .unblockAfterInProgressRequests(3)
                 .afterStartup(r -> checkQueued(r, 0))
-
-                // the check is deprecated, thresholds are ignored, and 0 is returned regardless of state
-                .afterRequestsFrozen(r -> checkQueued(r, 0))
-                .run("classpath:threads8.yml");
+                .afterRequestsFrozen(r -> checkQueued(r, 4))
+                .run("classpath:requests3.yml");
     }
 
-    @Deprecated(forRemoval = true)
+    private void checkUtilization(BQRuntime runtime, int frozenRequests, int maxRequestCount) {
+        Gauge<Double> gauge = findUtilizationGauge(runtime);
+
+        AssertExtras.assertWithRetry(() -> {
+            double v = gauge.getValue();
+            assertEquals(frozenRequests / (double) maxRequestCount, v, 0.01,
+                    "Actual frozen: " + (int) (v * maxRequestCount) + " vs expected " + frozenRequests);
+        });
+    }
+
+    private void checkSize(BQRuntime runtime, int frozenRequests) {
+        Gauge<Integer> gauge = findGauge(runtime, InstrumentedQueuedThreadPool.sizeMetric());
+        AssertExtras.assertWithRetry(() -> assertEquals(Integer.valueOf(frozenRequests), gauge.getValue()));
+    }
+
     private void checkQueued(BQRuntime runtime, int frozenRequests) {
         Gauge<Integer> gauge = findQueuedRequestsGauge(runtime);
         AssertExtras.assertWithRetry(() -> assertEquals(Integer.valueOf(frozenRequests), gauge.getValue()));
     }
 
-    private void checkUtilization(BQRuntime runtime, int frozenRequests) {
+    @Deprecated(forRemoval = true)
+    private void checkPlatformUtilization(BQRuntime runtime, int frozenRequests) {
         Gauge<Double> gauge = findUtilizationGauge(runtime);
 
         // usable = total - acceptors - selectors
@@ -99,7 +150,6 @@ public class ThreadPoolMetricsIT {
         return findGauge(runtime, InstrumentedQueuedThreadPool.utilizationMetric());
     }
 
-    @Deprecated(forRemoval = true)
     private Gauge<Integer> findQueuedRequestsGauge(BQRuntime runtime) {
         return findGauge(runtime, InstrumentedQueuedThreadPool.queuedRequestsMetric());
     }

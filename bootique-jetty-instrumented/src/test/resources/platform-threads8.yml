@@ -1,4 +1,5 @@
 jetty:
+  platformThreads: true
   maxThreads: 8
   connectors:
     - acceptorThreads: 2

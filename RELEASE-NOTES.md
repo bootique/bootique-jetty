@@ -1,6 +1,7 @@
 ## 4.0-M8
 
 * #144 Use of deprecated resourceBase
+* #145 Use virtual threads by default, with QoSHandler limiting concurrent requests
 
 ## 4.0-M7
 

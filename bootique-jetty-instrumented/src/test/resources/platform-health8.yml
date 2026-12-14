@@ -1,4 +1,5 @@
 jetty:
+  platformThreads: true
   maxThreads: 8
   connectors:
     # these are the "leased" threads subtracted from "maxThreads" when calculating
@@ -9,7 +10,7 @@ jetty:
     poolUtilizationThresholds:
       warning: 50%
       critical: 75%
-    # the config below is deprecated and should be removed in 5.0
+    # ignored in the platform threads mode, as queued requests are not measured
     queuedRequestsThresholds:
       warning: 2
       critical: 3

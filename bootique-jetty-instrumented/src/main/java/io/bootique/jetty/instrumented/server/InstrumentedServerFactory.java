@@ -34,6 +34,8 @@ import io.bootique.shutdown.ShutdownManager;
 import jakarta.inject.Inject;
 import jakarta.servlet.Filter;
 import jakarta.servlet.Servlet;
+import org.eclipse.jetty.server.Handler;
+import org.eclipse.jetty.server.handler.QoSHandler;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 
 import java.util.EventListener;
@@ -79,16 +81,26 @@ public class InstrumentedServerFactory extends ServerFactory {
         this.health = health;
     }
 
+    // in the virtual threads mode, the metrics are reported by the QoSHandler, as the thread pool no longer processes
+    // requests. So only the platform threads pool is instrumented
     @Override
-    protected QueuedThreadPool createThreadPool() {
+    protected QueuedThreadPool createPlatformThreadPool() {
         QueuedThreadPool threadPool = new InstrumentedQueuedThreadPool(
                 maxThreads,
                 minThreads,
                 idleThreadTimeout,
                 metricRegistry);
 
-        threadPool.setName("bootique-http");
+        threadPool.setName(THREAD_POOL_NAME);
         return threadPool;
+    }
+
+    @Override
+    protected QoSHandler createQoSHandler(Handler handler) {
+        QoSHandler qosHandler = new InstrumentedQoSHandler(handler, metricRegistry);
+        qosHandler.setMaxRequestCount(resolveMaxRequestCount());
+        qosHandler.setMaxSuspendedRequestCount(maxSuspendedRequestCount);
+        return qosHandler;
     }
 
     public JettyHealthChecks createHealthChecks(MetricRegistry metricRegistry) {

@@ -1,0 +1,4 @@
+jetty:
+  platformThreads: true
+  maxThreads: 30
+  minThreads: 3

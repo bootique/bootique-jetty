@@ -114,9 +114,12 @@ public class JettyModuleProvider_MetadataIT {
                 "[maxFormContentSize:int]" +
                 "[maxFormKeys:int]" +
                 "[maxQueuedRequests:int]" +
+                "[maxRequestCount:int]" +
+                "[maxSuspendedRequestCount:int]" +
                 "[maxThreads:int]" +
                 "[minThreads:int]" +
                 "[map:params<java.lang.String,java.lang.String>]" +
+                "[platformThreads:boolean]" +
                 "[map:servlets<java.lang.String,io.bootique.jetty.server.ServletFactory>]" +
                 "[sessions:boolean]" +
                 "[staticResourceBase:io.bootique.resource.FolderResourceFactory]", result);

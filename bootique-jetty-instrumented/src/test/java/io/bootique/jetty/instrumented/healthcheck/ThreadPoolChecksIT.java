@@ -39,6 +39,30 @@ public class ThreadPoolChecksIT {
     final BQTestFactory testFactory = new BQTestFactory().autoLoadModules();
 
     @Test
+    @Deprecated(forRemoval = true)
+    public void platform_utilization_2() throws InterruptedException {
+
+        new ThreadPoolTester(testFactory)
+                .sendRequests(2)
+                .unblockAfterInProgressRequests(2)
+                .afterStartup(r -> testUtilizationCheck(r, HealthCheckStatus.OK))
+                .afterRequestsFrozen(r -> testUtilizationCheck(r, HealthCheckStatus.WARNING))
+                .run("classpath:platform-health8.yml");
+    }
+
+    @Test
+    @Deprecated(forRemoval = true)
+    public void platform_utilization_3() throws InterruptedException {
+
+        new ThreadPoolTester(testFactory)
+                .sendRequests(3)
+                .unblockAfterInProgressRequests(3)
+                .afterStartup(r -> testUtilizationCheck(r, HealthCheckStatus.OK))
+                .afterRequestsFrozen(r -> testUtilizationCheck(r, HealthCheckStatus.CRITICAL))
+                .run("classpath:platform-health8.yml");
+    }
+
+    @Test
     public void utilization_2() throws InterruptedException {
 
         new ThreadPoolTester(testFactory)
@@ -46,7 +70,7 @@ public class ThreadPoolChecksIT {
                 .unblockAfterInProgressRequests(2)
                 .afterStartup(r -> testUtilizationCheck(r, HealthCheckStatus.OK))
                 .afterRequestsFrozen(r -> testUtilizationCheck(r, HealthCheckStatus.WARNING))
-                .run("classpath:health8.yml");
+                .run("classpath:health4.yml");
     }
 
     @Test
@@ -57,21 +81,45 @@ public class ThreadPoolChecksIT {
                 .unblockAfterInProgressRequests(3)
                 .afterStartup(r -> testUtilizationCheck(r, HealthCheckStatus.OK))
                 .afterRequestsFrozen(r -> testUtilizationCheck(r, HealthCheckStatus.CRITICAL))
-                .run("classpath:health8.yml");
+                .run("classpath:health4.yml");
     }
 
     @Test
     @Deprecated(forRemoval = true)
-    public void queuedRequests_5() throws InterruptedException {
+    public void platform_queuedRequests_5() throws InterruptedException {
 
         new ThreadPoolTester(testFactory)
                 .sendRequests(5)
                 .unblockAfterInProgressRequests(3)
                 .afterStartup(r -> testQueuedCheck(r, HealthCheckStatus.OK))
 
-                // the check is deprecated, thresholds are ignored, and success is returned regardless of state
+                // queued requests are not measured in the platform threads mode, and success is returned regardless of state
                 .afterRequestsFrozen(r -> testQueuedCheck(r, HealthCheckStatus.OK))
-                .run("classpath:health8.yml");
+                .run("classpath:platform-health8.yml");
+    }
+
+    @Test
+    public void queuedRequests_2() throws InterruptedException {
+
+        // 4 requests are processed, and the remaining 2 are suspended by the QoSHandler
+        new ThreadPoolTester(testFactory)
+                .sendRequests(6)
+                .unblockAfterInProgressRequests(4)
+                .afterStartup(r -> testQueuedCheck(r, HealthCheckStatus.OK))
+                .afterRequestsFrozen(r -> testQueuedCheck(r, HealthCheckStatus.WARNING))
+                .run("classpath:health4.yml");
+    }
+
+    @Test
+    public void queuedRequests_3() throws InterruptedException {
+
+        // 4 requests are processed, and the remaining 3 are suspended by the QoSHandler
+        new ThreadPoolTester(testFactory)
+                .sendRequests(7)
+                .unblockAfterInProgressRequests(4)
+                .afterStartup(r -> testQueuedCheck(r, HealthCheckStatus.OK))
+                .afterRequestsFrozen(r -> testQueuedCheck(r, HealthCheckStatus.CRITICAL))
+                .run("classpath:health4.yml");
     }
 
     private void testUtilizationCheck(BQRuntime runtime, HealthCheckStatus expectedStatus) {
@@ -83,7 +131,6 @@ public class ThreadPoolChecksIT {
         });
     }
 
-    @Deprecated(forRemoval = true)
     private void testQueuedCheck(BQRuntime runtime, HealthCheckStatus expectedStatus) {
         HealthCheckRegistry registry = runtime.getInstance(HealthCheckRegistry.class);
 

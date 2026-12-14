@@ -44,6 +44,7 @@ import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.NetworkConnector;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.handler.ContextHandler;
+import org.eclipse.jetty.server.handler.QoSHandler;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.jetty.util.thread.ThreadPool;
 import org.slf4j.Logger;
@@ -58,6 +59,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @BQConfig("Configures embedded Jetty server, including servlet spec objects, web server root location, connectors, " +
@@ -65,6 +67,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ServerFactory {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ServerFactory.class);
+
+    // Request processing threads are named "bootique-http-<number>" in both threads modes. In the virtual threads
+    // mode, the platform threads of the pool that only run Jetty internals are named "bootique-http-platform-<id>"
+    protected static final String THREAD_POOL_NAME = "bootique-http";
+
+    // In the virtual threads mode, the platform thread pool only runs Jetty internals (acceptors, selectors, short
+    // non-blocking callbacks), and its size is not configurable. The max is Jetty's own QueuedThreadPool default. It
+    // is a backstop against runaway platform thread creation, not a working limit
+    static final int VIRTUAL_MODE_PLATFORM_MAX_THREADS = 200;
+    static final int VIRTUAL_MODE_PLATFORM_MIN_THREADS = 4;
 
     private final Set<Servlet> diServlets;
     private final Set<MappedServlet> mappedServlets;
@@ -82,6 +94,11 @@ public class ServerFactory {
     protected Map<String, FilterFactory> filters;
     protected int maxThreads;
     protected int minThreads;
+    protected boolean platformThreads;
+
+    // null means "not set", and "maxThreads" (default 200) is used in its place in the virtual threads mode
+    protected Integer maxRequestCount;
+    protected int maxSuspendedRequestCount;
 
     @Deprecated(forRemoval = true)
     protected int maxQueuedRequests;
@@ -126,6 +143,7 @@ public class ServerFactory {
         this.minThreads = 4;
         this.maxThreads = 200;
         this.maxQueuedRequests = 1024;
+        this.maxSuspendedRequestCount = 1024;
         this.idleThreadTimeout = 60000;
         this.sessions = true;
         this.compression = true;
@@ -138,7 +156,7 @@ public class ServerFactory {
 
         String context = resolveContext();
 
-        ThreadPool threadPool = createThreadPool();
+        ThreadPool threadPool = platformThreads ? createPlatformThreadPool() : createVirtualThreadPool();
         ServletContextHandler contextHandler = createContextHandler(
                 context,
                 resolveServlets(),
@@ -253,7 +271,12 @@ public class ServerFactory {
             h2 = cors.createHandler(h2);
         }
 
-        return new RequestMDCManager(h2, mdcItems);
+        Handler mdcHandler = new RequestMDCManager(h2, mdcItems);
+
+        // In the virtual threads mode, the thread pool no longer limits the number of concurrent requests, so
+        // QoSHandler takes over that role. It must be the outermost handler, so that suspended requests hold no
+        // resources, and the handlers inside it (e.g., MDC) run on the thread that actually processes the request
+        return platformThreads ? mdcHandler : createQoSHandler(mdcHandler);
     }
 
     protected Handler createCompactPathHandler(Handler handler) {
@@ -358,10 +381,55 @@ public class ServerFactory {
         return connectorFactories;
     }
 
-    protected QueuedThreadPool createThreadPool() {
+    /**
+     * Creates a thread pool for the platform threads mode, where requests are processed by the pool threads.
+     *
+     * @since 4.0
+     */
+    protected QueuedThreadPool createPlatformThreadPool() {
         QueuedThreadPool threadPool = new QueuedThreadPool(maxThreads, minThreads, idleThreadTimeout);
-        threadPool.setName("bootique-http");
+        threadPool.setName(THREAD_POOL_NAME);
         return threadPool;
+    }
+
+    /**
+     * Creates a thread pool for the virtual threads mode, where requests are processed on virtual threads, and the
+     * pool platform threads only run Jetty internals (acceptors, selectors, etc.), so the pool size is fixed.
+     *
+     * @since 4.0
+     */
+    protected QueuedThreadPool createVirtualThreadPool() {
+        QueuedThreadPool threadPool = new QueuedThreadPool(
+                VIRTUAL_MODE_PLATFORM_MAX_THREADS,
+                VIRTUAL_MODE_PLATFORM_MIN_THREADS,
+                idleThreadTimeout);
+
+        threadPool.setName(THREAD_POOL_NAME + "-platform");
+        threadPool.setVirtualThreadsExecutor(Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name(THREAD_POOL_NAME + "-", 0).factory()));
+        return threadPool;
+    }
+
+    /**
+     * Creates a handler that limits the number of concurrently processed requests in the virtual threads mode.
+     *
+     * @since 4.0
+     */
+    protected QoSHandler createQoSHandler(Handler handler) {
+        QoSHandler qosHandler = new QoSHandler(handler);
+        qosHandler.setMaxRequestCount(resolveMaxRequestCount());
+        qosHandler.setMaxSuspendedRequestCount(maxSuspendedRequestCount);
+        return qosHandler;
+    }
+
+    /**
+     * Returns the max number of concurrently processed requests in the virtual threads mode. If "maxRequestCount" is
+     * not set, the deprecated "maxThreads" is used in its place.
+     *
+     * @since 4.0
+     */
+    protected int resolveMaxRequestCount() {
+        return maxRequestCount != null ? maxRequestCount : maxThreads;
     }
 
     protected void createRequestLog(Server server) {
@@ -505,26 +573,111 @@ public class ServerFactory {
 
     /**
      * @return a maximum number of request processing threads in the pool.
+     * @deprecated in the virtual threads mode (the default), use {@link #getMaxRequestCount()}
      */
+    @Deprecated(since = "4.0", forRemoval = true)
     public int getMaxThreads() {
         return maxThreads;
     }
 
-    @BQConfigProperty("Maximum number of request processing threads in the pool.")
+    /**
+     * @deprecated in the virtual threads mode (the default), use {@link #setMaxRequestCount(int)}
+     */
+    @BQConfigProperty("""
+            ** Deprecated. In the platform threads mode ('platformThreads: true'), the maximum number of request \
+            processing threads in the pool. In the virtual threads mode (the default), used as 'maxRequestCount' if \
+            that is not set. The default is 200.""")
+    @Deprecated(since = "4.0", forRemoval = true)
     public void setMaxThreads(int maxConnectorThreads) {
+        LOGGER.warn("** 'jetty.maxThreads' configuration property is deprecated. Use 'jetty.maxRequestCount' instead");
         this.maxThreads = maxConnectorThreads;
     }
 
     /**
      * @return an initial number of request processing threads in the pool.
+     * @deprecated only used in the platform threads mode
      */
+    @Deprecated(since = "4.0", forRemoval = true)
     public int getMinThreads() {
         return minThreads;
     }
 
-    @BQConfigProperty("Minimal number of request processing threads in the pool.")
+    /**
+     * @deprecated only used in the platform threads mode
+     */
+    @BQConfigProperty("""
+            ** Deprecated. In the platform threads mode ('platformThreads: true'), the minimal number of request \
+            processing threads in the pool. Ignored in the virtual threads mode (the default). The default is 4.""")
+    @Deprecated(since = "4.0", forRemoval = true)
     public void setMinThreads(int minThreads) {
+        LOGGER.warn("** 'jetty.minThreads' configuration property is deprecated");
         this.minThreads = minThreads;
+    }
+
+    /**
+     * @return whether requests are processed on platform threads instead of virtual threads.
+     * @since 4.0
+     * @deprecated the platform threads mode will be removed in the future
+     */
+    @Deprecated(since = "4.0", forRemoval = true)
+    public boolean isPlatformThreads() {
+        return platformThreads;
+    }
+
+    /**
+     * Sets whether requests should be processed on platform threads instead of virtual threads (the default). The
+     * platform threads mode is a temporary fallback, and the property is deprecated from the start.
+     *
+     * @since 4.0
+     * @deprecated the platform threads mode will be removed in the future
+     */
+    @BQConfigProperty("""
+            ** Deprecated. Whether requests should be processed on platform threads instead of virtual threads. The \
+            default is 'false'. Setting it to 'true' switches to the platform threads mode, where the thread pool is \
+            sized by 'maxThreads' and 'minThreads'. The platform threads mode is a temporary fallback and will be \
+            removed in the future.""")
+    @Deprecated(since = "4.0", forRemoval = true)
+    public void setPlatformThreads(boolean platformThreads) {
+        LOGGER.warn("** 'jetty.platformThreads' configuration property is deprecated");
+        this.platformThreads = platformThreads;
+    }
+
+    /**
+     * @return the maximum number of concurrently processed requests in the virtual threads mode.
+     * @since 4.0
+     */
+    public int getMaxRequestCount() {
+        return resolveMaxRequestCount();
+    }
+
+    /**
+     * @since 4.0
+     */
+    @BQConfigProperty("""
+            Maximum number of requests processed concurrently in the virtual threads mode (the default). Requests \
+            over the limit are suspended until the running ones complete. The default is 200. Ignored in the platform \
+            threads mode.""")
+    public void setMaxRequestCount(int maxRequestCount) {
+        this.maxRequestCount = maxRequestCount;
+    }
+
+    /**
+     * @return the maximum number of requests suspended in the virtual threads mode.
+     * @since 4.0
+     */
+    public int getMaxSuspendedRequestCount() {
+        return maxSuspendedRequestCount;
+    }
+
+    /**
+     * @since 4.0
+     */
+    @BQConfigProperty("""
+            Maximum number of requests suspended while waiting for 'maxRequestCount' requests to complete in the \
+            virtual threads mode (the default). Requests over this limit are rejected with status 503. The default is \
+            1024. Ignored in the platform threads mode.""")
+    public void setMaxSuspendedRequestCount(int maxSuspendedRequestCount) {
+        this.maxSuspendedRequestCount = maxSuspendedRequestCount;
     }
 
     /**

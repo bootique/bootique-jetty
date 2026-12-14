@@ -26,14 +26,11 @@ import io.bootique.annotation.BQConfigProperty;
 import io.bootique.jetty.instrumented.JettyInstrumentedModule;
 import io.bootique.jetty.instrumented.server.InstrumentedQueuedThreadPool;
 import io.bootique.metrics.health.HealthCheck;
-import io.bootique.metrics.health.HealthCheckOutcome;
 import io.bootique.metrics.health.check.IntRangeFactory;
 import io.bootique.metrics.health.check.PercentRangeFactory;
 import io.bootique.metrics.health.check.ValueRange;
 import io.bootique.metrics.health.check.ValueRangeCheck;
 import io.bootique.value.Percent;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,24 +39,40 @@ import java.util.function.Supplier;
 
 @BQConfig("Configures Jetty-related health checks.")
 public class JettyHealthChecksFactory {
-    private static final Logger LOGGER = LoggerFactory.getLogger(JettyHealthChecksFactory.class);
 
     static final String POOL_UTILIZATION_CHECK = JettyInstrumentedModule
             .METRIC_NAMING
             .name("ThreadPool", "Utilization");
 
-    @Deprecated(since = "4.0.0", forRemoval = true)
     static final String QUEUED_REQUESTS_CHECK = JettyInstrumentedModule
             .METRIC_NAMING
             .name("ThreadPool", "QueuedRequests");
 
     private PercentRangeFactory poolUtilizationThresholds;
+    private IntRangeFactory queuedRequestsThresholds;
+
+    protected ValueRange<Integer> getQueuedRequestsThresholds() {
+
+        if (queuedRequestsThresholds != null) {
+
+            // init min if it wasn't set...
+            if (queuedRequestsThresholds.getMin() == null) {
+                queuedRequestsThresholds.setMin(0);
+            }
+
+            return queuedRequestsThresholds.createRange();
+        }
+
+        // default range
+        return ValueRange.builder(Integer.class).min(0).warning(3).critical(15).build();
+    }
 
     @BQConfigProperty("""
-            ** Deprecated and ignored. Monitoring queued requests no longer makes sense on Jetty""")
-    @Deprecated(since = "4.0.0", forRemoval = true)
+            Thresholds for the number of requests waiting for their turn to be processed. Only meaningful in the \
+            virtual threads mode (the default). In the platform threads mode, the number of waiting requests is not \
+            measured, and the check always succeeds. The default is 3 for warning and 15 for critical.""")
     public void setQueuedRequestsThresholds(IntRangeFactory queuedRequestsThresholds) {
-        LOGGER.warn("'jetty.queuedRequestsThresholds' configuration property is deprecated and ignored");
+        this.queuedRequestsThresholds = queuedRequestsThresholds;
     }
 
     protected ValueRange<Percent> getPoolUtilizationThresholds() {
@@ -88,9 +101,7 @@ public class JettyHealthChecksFactory {
     protected Map<String, HealthCheck> createHealthChecksMap(MetricRegistry registry) {
         Map<String, HealthCheck> checks = new HashMap<>(3);
         checks.put(POOL_UTILIZATION_CHECK, createThreadPoolUtilizationCheck(registry));
-
-        // this check is deprecated and will always return success
-        checks.put(QUEUED_REQUESTS_CHECK, HealthCheckOutcome::ok);
+        checks.put(QUEUED_REQUESTS_CHECK, createQueuedRequestsCheck(registry));
 
         return checks;
     }
@@ -100,6 +111,12 @@ public class JettyHealthChecksFactory {
         Supplier<Percent> deferredPctGauge = () -> new Percent(deferredGauge.get());
         ValueRange<Percent> range = getPoolUtilizationThresholds();
         return new ValueRangeCheck<>(range, deferredPctGauge);
+    }
+
+    private HealthCheck createQueuedRequestsCheck(MetricRegistry registry) {
+        Supplier<Integer> deferredGauge = valueFromGauge(registry, InstrumentedQueuedThreadPool.queuedRequestsMetric());
+        ValueRange<Integer> range = getQueuedRequestsThresholds();
+        return new ValueRangeCheck<>(range, deferredGauge);
     }
 
     private <T> Supplier<T> valueFromGauge(MetricRegistry registry, String name) {
